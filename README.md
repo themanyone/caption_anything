@@ -24,7 +24,7 @@ Set up your inputs and outputs using your favorite mixer program. Then, fire up 
 
 ## Requirements
 
-GUI: `sudo dnf -y install gobject-introspection-devel python3-pygobject-dvel` (fedora) or others, try `sudo apt install libgirepository1.0-dev llvm14-dev`
+GUI: `sudo dnf -y install gobject-introspection-devel python3-gobject-devel` (fedora) or others, try `sudo apt install libgirepository1.0-dev llvm14-dev`
 
 Then skip down to **generate captions via the network** if you want to use accelerated `whisper.cpp`.
 
@@ -62,7 +62,7 @@ os.system("systemctl --user stop whisper")
 
 ```
 
-**Fedora 42.** is not CUDA-supported. But we figured it out! You can install CUDA for Fedora 41, and build `whisper.cpp` by removing
+**Fedora 42.** is not CUDA-supported. But you can install CUDA for Fedora 41, and build `whisper.cpp` by removing
 compatability versions of gcc14, gcc14-c++, if installed. And sourcing gcc13-13.3.1-2.fc41.1 and gcc13-c++-13.3.1-2.fc41.1 rpms from
 Fedora 41 repos [as described here](https://github.com/themanyone/whisper_dictation#Preparation).
 
