@@ -49,7 +49,7 @@ The captions can be shown in whatever font, color, size and style you want. Edit
 
 ## Generate captions via the network
 
-`Whisper.cpp.` We now have a [Whisper.cpp](https://github.com/ggerganov/whisper.cpp) client, `caption_cpp_client.py`. The client connects to a running instance of Whisper.cpp server. `whisper.cpp` does some translation into the target language `-l`. If you want it to specialize in translation, add `--translate` flag. And choose a larger model. The tiny model works fine for English. Compile `whisper.cpp` with CUDA (or whatever AI acceleration hardware your platform provides) for best results.
+You can run `caption_client.py` which connects to either a [Gradio server](https://github.com/sanchit-gandhi/whisper-jax/blob/main/app/app.py) (ports `7860` or `8080`) or a running [Whisper.cpp](https://github.com/ggerganov/whisper.cpp) server on port `8080`. If neither Gradio port responds, it falls back to whisper.cpp' `/inference` endpoint automatically. It no longer requires a separate script for the whisper.cpp case — `caption_cpp_client.py` was removed.
 
 If you [run whisper.cpp as a user service](https://github.com/themanyone/whisper_dictation#server-setup), and run the client on the same machine: You can uncommnt the bottom lines of `caption_cpp_client.py` to start and stop the server when you run the client.
 

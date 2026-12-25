@@ -27,17 +27,52 @@ import sys, os
 from interface import MainWindow
 
 from gradio_client import Client
-client = Client("http://localhost:7860/")
+import requests
+client = None
+client_type = None  # "gradio", "whisper-cpp", or None (not yet detected)
+whisper_port = None
 task = "transcribe"
 
 class cpWindow(MainWindow):
     def transcribe(self, f, start_time, end_time):
+        global client, client_type, whisper_port
+        if client_type is None:
+            try:
+                r = requests.get("http://localhost:7860/", timeout=2)
+                if "gradio" in r.text.lower():
+                    client = Client("http://localhost:7860/")
+                    client_type = "gradio"
+                    self.captions_box.set_text("Connected to Gradio server: http://localhost:7860/")
+            except Exception:
+                pass
+            if client_type is None:
+                # Cycle through whisper.cpp ports: 8080 then 7777
+                for port in (8080, 7777):
+                    try:
+                        requests.get(f"http://127.0.0.1:{port}/", timeout=2)
+                        client_type = "whisper-cpp"
+                        whisper_port = port
+                        self.captions_box.set_text(f"Connected to whisper.cpp server: http://127.0.0.1:{port}")
+                        break
+                    except Exception:
+                        pass
+                if client_type is None:
+                    self.captions_box.set_text("No Gradio server at localhost:7860 or whisper.cpp server on localhost:8080/7777")
+                    return
         try:
-            result = client.predict(f, task, False, api_name="/predict_1")
-            text_chunk = result[0].strip()
-            os.remove(f)
+            if client_type == "whisper-cpp":
+                files = {'file': (f, open(f, 'rb'))}
+                data = {'temperature': '0.2', 'response-format': 'json'}
+                response = requests.post(f"http://127.0.0.1:{whisper_port}/inference", files=files, data=data)
+                os.remove(f)
+                result = [response.json()]
+                text_chunk = result[0]['text'].strip()
+            else:
+                result = client.predict(f, task, False, api_name="/predict_1")
+                text_chunk = result[0].strip()
+                os.remove(f)
             # Show the captions
-            if text_chunk != "you":
+            if text_chunk not in ("you", "[BLANK_AUDIO]"):
                 print(text_chunk)
                 self.show_caption(text_chunk)
                 self.text.append([start_time, end_time, text_chunk])

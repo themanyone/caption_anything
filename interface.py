@@ -207,7 +207,7 @@ class MainWindow(Gtk.ApplicationWindow):
         ttime = 0
         begin = time.time()
         with subdevice.recorder(samplerate=sample_rate, channels=channels) as recorder:
-            while not self.stop_event.is_set():
+            while True:
                 start_time = time.time() - begin
                 if start_time < 0.1: start_time = 0 # correct for load time
                 # Record the stream
@@ -215,8 +215,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.recording.append(audio_data)
                 end_time = time.time() - begin
 
-                # Save to "tempfile"
-                f = tempfile.mktemp()
+                # Save to temporary file
+                with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as tmp:
+                    f = tmp.name
                 # Doesn't really save anything. The OS treats tempfile as memory.
                 sf.write(f, audio_data, samplerate=sample_rate, format='wav')
 
@@ -241,7 +242,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if not self.stop_event.is_set():
             self.stop_event.set()
             try:
-                self.rec_thread.join()
+                self.rec_thread.join(timeout=5)
             except Exception as e:
                 print("Exception:", e)
         if len(self.recording):
