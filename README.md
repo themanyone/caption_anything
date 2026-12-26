@@ -1,99 +1,212 @@
 # Caption Anything
 
-<img src="img/ss.png" alt="example pic" title="Actual screenshot of app generating captions." width="300" align="right">
+<img src="img/ss.png" alt="Caption Anything showing live captions" width="300" align="right">
 
-Caption, translate, or optionally record, whatever audio/video is playing through the speakers, or from the microphone. Privacy-focused, offline, real-time captions using your video card and [whisper-jax](https://github.com/sanchit-gandhi/whisper-jax/) or [whisper.cpp](https://github.com/ggerganov/whisper.cpp).
+Live captions for whatever sound is coming out of your computer, or coming in from your
+microphone. Offline and private: the audio never leaves your machine when you use the
+whisper.cpp server. Great for videos with heavy accents, for hearing or memory loss, for
+foreign-language speech, and for glancing at what someone just said on a call instead of
+asking them to repeat it.
 
-Originally made for watching educational videos, whose presenters had a strong accent. This app would be especially handy for people with hearing or memory loss. Or those who speak another language. It can be used to caption and record VOIP, Zoom, or Google voice calls as well. The caption display is delayed slightly, so if you miss something, "Run that by me again?" Just glance at the output. Captions are saved in a variety of formats along with the recording. The saved audio and transcripts could even be corrected and used as data collection to train a large language model (LLM) with additional languages and dialects.
+Captions appear as you speak, and when you stop, the recording and four transcript formats
+are saved alongside it.
 
-## Notices
+---
 
-This is not designed for dictation. [Try my other app for that.](https://github.com/themanyone/whisper_dictation) It is not a full-featured recording app either. Although it might be useful to record karaoke. If you don't need captions and just want to record and edit audio, try [audacity](https://sourceforge.net/projects/audacity/).
+## Quick start
 
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the included GNU General Public License for more details.
+The simplest way to run it is with a `whisper-server` already listening.
 
-## Usage
+### 1. Start whisper-server
 
-If you want to record and/or caption **both** sides of a conversation, echo the mic to the output channel first. You could do that via gstreamer. **WARNING.** This *will* cause unwanted feedback if your volume is set too high. And the other party might hear echos.
+Recommend [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for new installs. Also works with [whisper-jax](https://github.com/sanchit-gandhi/whisper-jax), if that's what you have.
 
+Either start it by hand:
+
+```shell
+whisper-server -m models/ggml-small-q4_k.bin --port 7777
 ```
+
+or, if you already set it up as a user service:
+
+```shell
+systemctl --user start whisper
+```
+
+Any port works. The client tries Gradio on `7860` first, then whisper.cpp on `8080`, then
+`7777`, and uses whichever answers.
+
+### 2. Install GUI dependencies
+
+GTK 4 bindings are not a pip install, so get them from your package manager first:
+
+```shell
+sudo dnf install -y gobject-introspection-devel python3-gobject-devel   # Fedora
+sudo apt install -y libgirepository1.0-dev                              # Debian/Ubuntu
+```
+
+Then the Python packages:
+
+```shell
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+If you only want the server path, stop here. `requirements.txt` is everything both entry
+points need: the GTK bindings, audio capture, and the client that talks to a running
+whisper-server. Nothing heavy is pulled in, so no `jax` install happens. The in-process
+whisper-jax backend is a separate, optional file:
+[optional-jax-requirements.txt](optional-jax-requirements.txt).
+
+### 3. Try it
+
+```shell
+python3 caption_client.py
+```
+
+You should see **"Connected to whisper.cpp server: http://127.0.0.1:7777"** in the window.
+If you instead see *"No Gradio server at localhost:7860 or whisper.cpp server on
+localhost:8080/7777"*, go back to step 1.
+
+Now pick a source and record:
+
+1. In the **From** dropdown, choose a device. Pick something like
+   `Monitor of Built-In Analog Stereo` to caption what the computer is playing, or your
+   microphone to caption yourself.
+2. Optionally type a filename in the header bar.
+3. Click **Transcribe**. Captions start appearing every couple of seconds.
+4. Click **Stop/Save**.
+
+### 4. See the output
+
+Stopping writes five files into the directory you launched from, using your filename (or
+a timestamp if you left it blank):
+
+| File | Contents |
+|---|---|
+| `.wav` | the full recording |
+| `.txt` | captions, one per line |
+| `.srt` | subtitles with timestamps |
+| `.tsv` | start/end in milliseconds plus text |
+| `.vtt` | WebVTT subtitles |
+
+Launch from the project directory so the output lands where you expect, and so the app can
+find `style.css`.
+
+---
+
+## Using it well
+
+**Always on top.** Right-click the title bar and choose *Always on top* to keep captions
+visible over other windows.
+
+**Capture both sides of a conversation.** Echo your microphone back to the output so the
+monitor device hears everyone:
+
+```shell
 gst-launch-1.0 -v autoaudiosrc ! autoaudiosink
 ```
 
-Set up your inputs and outputs using your favorite mixer program. Then, fire up `caption_anything.py`, choose the monitor device, which might look like `Monitor of Built-In Analog Stereo`. And do your recording/captioning from there. Right-click on the title bar and choose "Always on top" to see captions over other apps. Be aware that there might be laws that require consent for recording and/or publishing conversations and copyrighted content.
+**WARNING.** This will cause feedback if your volume is too high, and the other party may
+hear echoes. Set your levels in your mixer first.
 
-## Requirements
+Be aware that recording and publishing conversations may require consent under local law,
+and copyrighted content has its own restrictions.
 
-GUI: `sudo dnf -y install gobject-introspection-devel python3-gobject-devel` (fedora) or others, try `sudo apt install libgirepository1.0-dev llvm14-dev`
+---
 
-Then skip down to **generate captions via the network** if you want to use accelerated `whisper.cpp`.
+## Optional: run whisper-jax in-process
 
-Set up your virtual environment and prepare some requirements for Whisper-JAX.
- 
-```
-# activate conda or venv
-python3 -m venv .venv
-source .venv/bin/activate
-pip3 -r requirements.txt
-```
-
-Install [whisper-jax and requirements](https://github.com/sanchit-gandhi/whisper-jax) and get whisper-jax working before making captions here. Try out some of their examples. Then edit `checkpoint = "openai/whisper-small.en"` in `tqdm_loader.py` to use your preferred language model.
-
-## Adjustable settings
-
-It's python, so feel free to edit `caption_anything.py`. You could change sample_rate to 22050, and 1 channel for recordings if all you want to save space with voice recordings. You could change the task to "translate" if you prefer your captions to translate from another language. If there is enough VRAM, choose a larger model for the pipeline, such as `openai/whisper-large-v2` for better translation results. The smaller models just don't have as much language ability.
-
-Set `max_duration` if you want to record or caption more than 120 minutes at a time. This will of course use more memory.
-
-The captions can be shown in whatever font, color, size and style you want. Edit `style.css`.
-
-## Generate captions via the network
-
-You can run `caption_client.py` which connects to either a [Gradio server](https://github.com/sanchit-gandhi/whisper-jax/blob/main/app/app.py) (ports `7860` or `8080`) or a running [Whisper.cpp](https://github.com/ggerganov/whisper.cpp) server on port `8080`. If neither Gradio port responds, it falls back to whisper.cpp' `/inference` endpoint automatically. It no longer requires a separate script for the whisper.cpp case — `caption_cpp_client.py` was removed.
-
-If you [run whisper.cpp as a user service](https://github.com/themanyone/whisper_dictation#server-setup), and run the client on the same machine: You can uncommnt the bottom lines of `caption_cpp_client.py` to start and stop the server when you run the client.
-
-```
-app = MyApp(application_id="com.comptune.rec")
-os.system("systemctl --user start whisper")
-app.run(sys.argv)
-logging.debug("\nFreeing system resources.\n")
-os.system("systemctl --user stop whisper")
-
-```
-
-**Fedora 42.** is not CUDA-supported. But you can install CUDA for Fedora 41, and build `whisper.cpp` by removing
-compatability versions of gcc14, gcc14-c++, if installed. And sourcing gcc13-13.3.1-2.fc41.1 and gcc13-c++-13.3.1-2.fc41.1 rpms from
-Fedora 41 repos [as described here](https://github.com/themanyone/whisper_dictation#Preparation).
+If you have a CUDA-capable GPU and would rather not run a server at all,
+`caption_anything.py` runs whisper-jax directly in memory:
 
 ```shell
-pip3 install -r requirements-client.txt
-whisper-server -l en -m models/ggml-tiny.en.bin --port 7777
+python3 caption_anything.py
 ```
 
-There is also a client for a [whisper-jax server](https://github.com/sanchit-gandhi/whisper-jax/blob/main/app/app.py) running on your local network. Or any copy of it hosted on the internet. Launch `caption_client.py` to connect to that.
+Install the optional extras on top of `requirements.txt`, and try one of the whisper-jax
+examples to confirm it works before running this:
 
-`caption_anything.py` repurposes code from the [whisper-jax server](https://github.com/sanchit-gandhi/whisper-jax/blob/main/app/app.py) to run a single-user instance of it in memory, so you don't have to launch any servers or have the overhead from multiple processes, which provide absolutely no benefit for a single user.
+```shell
+pip install -r optional-jax-requirements.txt
+```
 
-## JAX Issues
+whisper-jax is not published on PyPI, so pip builds it from its git repository. JAX
+preallocates most of your GPU RAM to avoid fragmentation; to turn that off:
 
-**GPU memory usage.** According to a post by [sanchit-gandhi](https://github.com/sanchit-gandhi/whisper-jax/issues/7#issuecomment-1531124418), JAX using 90% of GPU RAM is probably unnecessary, but intended to prevent fragmentation. You can disable that with an environment variable, e.g. `XLA_PYTHON_CLIENT_PREALLOCATE=false ./caption_anything.py`.
+```shell
+XLA_PYTHON_CLIENT_PREALLOCATE=false python3 caption_anything.py
+```
 
-You can also reduce memory footprint by using a smaller language model for whisper-jax.
+Monitor GPU use with `nvidia-smi` or [jax-smi](https://github.com/ayaka14732/jax-smi), and
+switch to a smaller checkpoint if you run out of memory.
 
-You can monitor JAX memory usage with [jax-smi](https://github.com/ayaka14732/jax-smi), `nvidia-smi`, or by installing the bloated, GreenWithEnvy (gwe) for Nvidia cards which does the same thing with a graphical interface.
+---
 
-This is a fairly new project. There are bound to be more issues. Share them on the [issues section on GitHub](https://github.com/themanyone/caption_anything/issuess). Or fork the project, create a new branch with proposed changes. And submit a pull request.
+## Settings
 
-### Thanks for trying out Caption Anything.
+Everything is plain Python, so edit the files directly.
 
-Browse Themanyone
+**`interface.py`** controls the recording:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `sample_rate` | `16000` | `22050` saves space for voice-only recordings |
+| `channels` | `1` | mono is plenty for speech |
+| `chunk_time` | `2` | seconds per chunk; larger is more accurate but slower |
+| `max_duration` | `120 * 60` | auto-stop after this many seconds |
+| `task` | `"transcribe"` | `"translate"` produces English captions from other languages |
+
+**`tqdm_loader.py`** (whisper-jax path only) picks the model:
+
+```python
+checkpoint = "openai/whisper-small.en"
+```
+
+Use something larger like `openai/whisper-large-v2` for better translation if you have the
+VRAM. The small models have limited language ability.
+
+**`style.css`** controls the caption appearance. The classes `.warning`, `.info`, and
+`.trans` are applied to the caption box as state changes, so set your font, color, and size
+there.
+
+**Model choice for whisper-server** matters too. `ggml-tiny.en.bin` is fine for English;
+add `-l <lang>` for other languages and `--translate` to force translation. Compile
+whisper.cpp with CUDA for the best speed.
+
+---
+
+## What this is not
+
+Not a dictation app, and not a full recording app. For dictation see
+[whisper_dictation](https://github.com/themanyone/whisper_dictation); for recording and
+editing audio, use [Audacity](https://sourceforge.net/projects/audacity/).
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| *"No Gradio server at localhost:7860..."* | whisper-server isn't running, or is on a port the client doesn't try |
+| Captions are stuck on *"Loading language model..."* | whisper-jax is still compiling; wait, or use the server path |
+| Crash about `style.css` before the window opens | launched from a different directory than the project root |
+| Nothing transcribed, only `[BLANK_AUDIO]` dropped | no audio is reaching the selected device; check your mixer |
+| Out of GPU memory | smaller `checkpoint`, or `XLA_PYTHON_CLIENT_PREALLOCATE=false` |
+
+---
+
+## Credits
+
+Originally made for watching educational videos whose presenters had a strong accent.
+Built on [whisper.cpp](https://github.com/ggerganov/whisper.cpp) and
+[whisper-jax](https://github.com/sanchit-gandhi/whisper-jax/).
+
+Copyright (C) 2024-2027 Henry Kroll III, www.thenerdshow.com.
+See [LICENSE](LICENSE) for details (GPL v2 or later).
+
 - GitHub https://github.com/themanyone
 - YouTube https://www.youtube.com/themanyone
 - Mastodon https://mastodon.social/@themanyone
-- Linkedin https://www.linkedin.com/in/henry-kroll-iii-93860426/
-- Buy me a coffee https://buymeacoffee.com/isreality
 - [TheNerdShow.com](http://thenerdshow.com/)
-
-Copyright (C) 2024-2025 Henry Kroll III, www.thenerdshow.com.
-See [LICENSE](LICENSE) for details.

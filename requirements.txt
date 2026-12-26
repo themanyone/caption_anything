@@ -1,9 +1,12 @@
+# Core runtime: the GTK window, audio capture, and the whisper-server client path
+# (caption_client.py). The in-process whisper-jax backend needs the separate
+# optional-jax-requirements.txt.
+#
+# GTK 4 bindings are not a pip install: get the system packages first
+# (gobject-introspection, python3-gobject) as described in README.md.
 gradio_client>=1.10.2
-jax>=0.6.1
-matplotlib>=3.10.3
 numpy>=2.3.0
-Requests==2.32.3
+PyGObject>=3.42.0
+Requests>=2.32.3
 soundcard>=0.4.4
 soundfile>=0.13.1
-transformers>=4.52.4
-PyGObject
