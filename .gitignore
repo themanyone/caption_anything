@@ -1,0 +1,41 @@
+# Ignore all hidden files and directories
+.*
+!.gitignore
+
+# Chat histories
+.ask-agent/
+.crush/
+.claude/
+.goose/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.log
+logs/
+.cache/
+
+# Secrets & local env (keep templates)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.tfstate*
+
+# Dependencies & build outputs
+node_modules/
+.venv/
+__pycache__/
+dist/
+build/
+.next/
+coverage/
+*.min.js
+*.map
+
+# Personal/local agent notes & scratchpads (optional)
+.agents/USER_RULES.md
+.agents/LEARNING_LOG.md
+.sync/
+caption

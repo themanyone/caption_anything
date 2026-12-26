@@ -1,0 +1,17 @@
+# Optional: the in-process whisper-jax backend (caption_anything.py) only.
+# The whisper.cpp/Gradio server path (caption_client.py) needs none of these,
+# so skip this file unless you want to run transcription in memory.
+#
+# Install requirements.txt first, then this file.
+#
+# GPU: plain jax is CPU-only. For CUDA, follow
+# https://github.com/NVIDIA/cuda-release-builds and install that build instead.
+# JAX grabs ~90% of GPU RAM by default; set XLA_PYTHON_CLIENT_PREALLOCATE=false
+# if that is a problem.
+#
+# whisper-jax is not published on PyPI, so it comes from git and also pulls in
+# flax and cached-property. Note that it pins transformers<4.35, which fights
+# with newer transformers releases; the server path avoids that entirely.
+jax>=0.6.1
+transformers>=4.52.4
+whisper-jax @ git+https://github.com/sanchit-gandhi/whisper-jax.git
