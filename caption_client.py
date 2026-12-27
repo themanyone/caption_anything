@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 ##
-## Copyright 2024 Henry Kroll <nospam@thenerdshow.com>
+## Copyright 2024-2027 Henry Kroll <nospam@thenerdshow.com>
 ##
 ## This program is free software; you can redistribute it and/or modify
 ## it under the terms of the GNU General Public License as published by
@@ -28,14 +28,53 @@ from interface import MainWindow
 
 from gradio_client import Client
 import requests
+import base64
 client = None
-client_type = None  # "gradio", "whisper-cpp", or None (not yet detected)
+client_type = None  # "gradio", "whisper-cpp", "llama-server", or None (not yet detected)
 whisper_port = None
+llama_model = None  # first audio-capable model on the llama-server
 task = "transcribe"
+
+LLAMA_URL = "http://127.0.0.1:9931"
+
+# Whisper.cpp substitute: same job, different engine. Prompted like listen.py's
+# dictation mode so the model transcribes instead of conversing.
+_LLAMA_SYSTEM_PROMPT = (
+    "You are a speech-to-text engine standing in for whisper.cpp. Transcribe "
+    "the audio verbatim, exactly as spoken. Output only the transcription: no "
+    "commentary, no explanation, no translation, and no punctuation that was "
+    "not spoken. If the audio contains no speech, reply with an empty line."
+)
+
+
+def _audio_input_modality(model):
+    """True if this llama.cpp model entry accepts audio input."""
+    arch = model.get("architecture", {})
+    ins = arch.get("input_modalities", [])
+    return isinstance(ins, list) and "audio" in ins
+
+
+def detect_llama_audio_model(timeout=2):
+    """Return the id of the first audio-capable model on the llama-server.
+
+    Uses the /v1/models + architecture.input_modalities probe from
+    /home/k/t/ask/listen.py. Returns None when the server is down or has no
+    audio model, so the caller can fall through.
+    """
+    payload = requests.get(f"{LLAMA_URL}/v1/models", timeout=timeout).json()
+    data = payload.get("data", payload) if isinstance(payload, dict) else payload
+    if isinstance(data, dict):
+        data = list(data.values())
+    if not isinstance(data, list):
+        data = []
+    for model in data:
+        if _audio_input_modality(model):
+            return model.get("id") or model.get("name")
+    return None
 
 class cpWindow(MainWindow):
     def transcribe(self, f, start_time, end_time):
-        global client, client_type, whisper_port
+        global client, client_type, whisper_port, llama_model
         if client_type is None:
             try:
                 r = requests.get("http://localhost:7860/", timeout=2)
@@ -57,8 +96,18 @@ class cpWindow(MainWindow):
                     except Exception:
                         pass
                 if client_type is None:
-                    self.captions_box.set_text("No Gradio server at localhost:7860 or whisper.cpp server on localhost:8080/7777")
-                    return
+                    # Last resort: a llama-server with an audio-capable model can
+                    # stand in for whisper.cpp via its OpenAI-compatible endpoint.
+                    try:
+                        llama_model = detect_llama_audio_model()
+                        if llama_model:
+                            client_type = "llama-server"
+                            self.captions_box.set_text(f"Connected to llama-server audio model: {llama_model}")
+                    except Exception:
+                        pass
+            if client_type is None:
+                self.captions_box.set_text("No caption servers found.")
+                return
         try:
             if client_type == "whisper-cpp":
                 files = {'file': (f, open(f, 'rb'))}
@@ -67,6 +116,24 @@ class cpWindow(MainWindow):
                 os.remove(f)
                 result = [response.json()]
                 text_chunk = result[0]['text'].strip()
+            elif client_type == "llama-server":
+                with open(f, 'rb') as fh:
+                    audio_b64 = base64.b64encode(fh.read()).decode("utf-8")
+                os.remove(f)
+                payload = {
+                    "model": llama_model,
+                    "temperature": 0.0,
+                    "messages": [
+                        {"role": "system", "content": _LLAMA_SYSTEM_PROMPT},
+                        {"role": "user", "content": [
+                            {"type": "text", "text": "Transcribe this audio verbatim."},
+                            {"type": "input_audio", "input_audio": {
+                                "data": audio_b64, "format": "wav"}},
+                        ]},
+                    ],
+                }
+                response = requests.post(f"{LLAMA_URL}/v1/chat/completions", json=payload, timeout=120)
+                text_chunk = response.json()["choices"][0]["message"]["content"].strip()
             else:
                 result = client.predict(f, task, False, api_name="/predict_1")
                 text_chunk = result[0].strip()

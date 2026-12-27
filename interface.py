@@ -39,6 +39,21 @@ channels = 1
 chunk_time = 2 # Process 2-second chunks. Larger is more-accurate, slower.
 max_duration = 120 * 60 # Max recording duration: quits after 120 minutes
 task = "transcribe"
+silence_threshold_db = -38 # Chunks quieter than this (RMS) count as silence
+
+def chunk_is_silent(audio_data, threshold_db=silence_threshold_db):
+    """True when a recorded chunk is at or below the RMS silence threshold.
+
+    Same technique as /home/k/t/ask/listen.py: dead air carries no speech, and
+    sending it to a transcription backend wastes inference or makes audio
+    models invent captions out of room tone.
+    """
+    if len(audio_data) == 0:
+        return True
+    rms = float(np.sqrt(np.mean(np.square(audio_data, dtype=np.float64))))
+    if rms <= 0:
+        return True
+    return 20 * math.log10(rms) < threshold_db
 
 ## Gtk boilerplate code
 class MainWindow(Gtk.ApplicationWindow):
@@ -207,13 +222,22 @@ class MainWindow(Gtk.ApplicationWindow):
         ttime = 0
         begin = time.time()
         with subdevice.recorder(samplerate=sample_rate, channels=channels) as recorder:
-            while True:
+            # Watch the stop event: Stop/Save sets it, and without this check
+            # the thread keeps capturing and transcribing silence forever.
+            while not self.stop_event.is_set():
                 start_time = time.time() - begin
                 if start_time < 0.1: start_time = 0 # correct for load time
                 # Record the stream
                 audio_data = recorder.record(numframes=duration)
                 self.recording.append(audio_data)
                 end_time = time.time() - begin
+                ttime += end_time - start_time
+
+                # Silence stays in the saved wav but never reaches a backend:
+                # inference on room tone wastes resources and audio LLMs
+                # hallucinate captions out of it.
+                if chunk_is_silent(audio_data):
+                    continue
 
                 # Save to temporary file
                 with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as tmp:
@@ -224,12 +248,10 @@ class MainWindow(Gtk.ApplicationWindow):
                 # Transcribe audio with idle_add queue
                 GLib.idle_add(self.transcribe, f, start_time, end_time)
 
-                ttime += end_time - start_time
-
                 # Quit if max duration reached
                 if ttime > max_duration:
                     print("Max recording duration reached. Stopping.")
-                    self.stop_audio()
+                    self.stop_audio(None)
 
     # Show audio captions on interface
     def show_caption(self, text_chunk):
@@ -274,58 +296,59 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.recording = []
                 print("File saved as", filename)
                 # Also save captions
-                exts = {".txt": '', ".srt": '', ".tsv": '', ".vtt": ''}
-                for ext in exts:
-                    if filename[-4] == '.':
-                        exts[ext] = filename[:-4] + ext
-                    else:
-                        exts[ext] = filename + ext
+                if self.text:
+                    exts = {".txt": '', ".srt": '', ".tsv": '', ".vtt": ''}
+                    for ext in exts:
+                        if filename[-4] == '.':
+                            exts[ext] = filename[:-4] + ext
+                        else:
+                            exts[ext] = filename + ext
 
-                # write text tile
-                f = open(exts[".txt"], 'w')
-                f.write('\n'.join([x[2] for x in self.text]))
-                f.close()
+                    # write text tile
+                    f = open(exts[".txt"], 'w')
+                    f.write('\n'.join([x[2] for x in self.text]))
+                    f.close()
 
-                # write srt
-                def srt_time(time):
-                    hours = int(time / 3600)
-                    minutes = int((time % 3600) / 60)
-                    seconds = int(time % 60)
-                    milliseconds = int((time % 1) * 1000)
-                    return "{:02d}:{:02d}:{:02d},{:03d}".format(hours, minutes, seconds, milliseconds)
-                f = open(exts[".srt"], 'w')
-                count = 0
-                for x in self.text:
-                    count += 1
-                    f.write(f"{count}\n")
-                    f.write(srt_time(x[0]) + " --> " + srt_time(x[1]) + '\n')
-                    f.write(x[2] + '\n')
-                    f.write('\n')
-                f.close()
+                    # write srt
+                    def srt_time(time):
+                        hours = int(time / 3600)
+                        minutes = int((time % 3600) / 60)
+                        seconds = int(time % 60)
+                        milliseconds = int((time % 1) * 1000)
+                        return "{:02d}:{:02d}:{:02d},{:03d}".format(hours, minutes, seconds, milliseconds)
+                    f = open(exts[".srt"], 'w')
+                    count = 0
+                    for x in self.text:
+                        count += 1
+                        f.write(f"{count}\n")
+                        f.write(srt_time(x[0]) + " --> " + srt_time(x[1]) + '\n')
+                        f.write(x[2] + '\n')
+                        f.write('\n')
+                    f.close()
 
-                # write tsv
-                def tsv_time(time):
-                    return math.floor(time*1000)
-                f = open(exts[".tsv"], 'w')
-                f.write("start\tend\ttext\n")
-                for x in self.text:
-                    f.write(f"{tsv_time(x[0])}\t{tsv_time(x[1])}\t{x[2]}\n")
-                f.close()
+                    # write tsv
+                    def tsv_time(time):
+                        return math.floor(time*1000)
+                    f = open(exts[".tsv"], 'w')
+                    f.write("start\tend\ttext\n")
+                    for x in self.text:
+                        f.write(f"{tsv_time(x[0])}\t{tsv_time(x[1])}\t{x[2]}\n")
+                    f.close()
 
-                # write vtt
-                def vtt_time(time):
-                    minutes = int((time % 3600) / 60)
-                    seconds = int(time % 60)
-                    milliseconds = int((time % 1) * 1000)
-                    return "{:02d}:{:02d}.{:03d}".format(minutes, seconds, milliseconds)
-                f = open(exts[".vtt"], 'w')
-                f.write("WEBVTT\n\n")
-                for x in self.text:
-                    f.write(vtt_time(x[0]) + " --> " + vtt_time(x[1]) + '\n')
-                    f.write(x[2] + '\n')
-                    f.write('\n')
-                f.close()
-                self.text = []
+                    # write vtt
+                    def vtt_time(time):
+                        minutes = int((time % 3600) / 60)
+                        seconds = int(time % 60)
+                        milliseconds = int((time % 1) * 1000)
+                        return "{:02d}:{:02d}.{:03d}".format(minutes, seconds, milliseconds)
+                    f = open(exts[".vtt"], 'w')
+                    f.write("WEBVTT\n\n")
+                    for x in self.text:
+                        f.write(vtt_time(x[0]) + " --> " + vtt_time(x[1]) + '\n')
+                        f.write(x[2] + '\n')
+                        f.write('\n')
+                    f.close()
+                    self.text = []
             except Exception as e:
                 print(e)
         # Allow transcribing to begin again, even if no file was saved.

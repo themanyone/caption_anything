@@ -15,13 +15,13 @@ are saved alongside it.
 
 ## Quick start
 
-The simplest way to run it is with a `whisper-server` already listening.
+The simplest way to run it is with a `whisper-server` or `llama-server` already listening.
 
 ### 1. Start whisper-server
 
 Recommend [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for new installs. Also works with [whisper-jax](https://github.com/sanchit-gandhi/whisper-jax), if that's what you have.
 
-Either start it by hand:
+Either start `whisper-server` by hand:
 
 ```shell
 whisper-server -m models/ggml-small-q4_k.bin --port 7777
@@ -34,9 +34,14 @@ systemctl --user start whisper
 ```
 
 Any port works. The client tries Gradio on `7860` first, then whisper.cpp on `8080`, then
-`7777`, and uses whichever answers.
+`7777`, and uses whichever answers. If none answer, it falls back to a `llama-server` on
+`9931` that is serving an audio-capable model, which stands in for whisper.cpp.
 
-### 2. Install GUI dependencies
+### 2. Optional llama.cpp server
+
+If you have [llama.cpp](https://github.com/ggml-org/llama.cpp) and a LLM that supports audio input, such as LFM3-Omni-2B-Q4_0 or Qwen2.5-Omni-7B-IQ4_XS, `caption_client.py` can connect and generate captions with that. This could be handy for those who only want to run one server.
+
+### 3. Install GUI dependencies
 
 GTK 4 bindings are not a pip install, so get them from your package manager first:
 
@@ -53,13 +58,11 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-If you only want the server path, stop here. `requirements.txt` is everything both entry
-points need: the GTK bindings, audio capture, and the client that talks to a running
-whisper-server. Nothing heavy is pulled in, so no `jax` install happens. The in-process
-whisper-jax backend is a separate, optional file:
+If you only want the server path, stop here. `requirements.txt` is everything we need: the GTK bindings, audio capture, and the client that talks to a running
+audio transcript server. Nothing heavy is pulled in, so no `jax` install happens. The in-process whisper-jax backend is a separate, optional file:
 [optional-jax-requirements.txt](optional-jax-requirements.txt).
 
-### 3. Try it
+### 4. Try it
 
 ```shell
 python3 caption_client.py
@@ -67,7 +70,7 @@ python3 caption_client.py
 
 You should see **"Connected to whisper.cpp server: http://127.0.0.1:7777"** in the window.
 If you instead see *"No Gradio server at localhost:7860 or whisper.cpp server on
-localhost:8080/7777"*, go back to step 1.
+localhost:8080/7777, or llama-server on 9931"*, go back to step 1.
 
 Now pick a source and record:
 
@@ -78,7 +81,7 @@ Now pick a source and record:
 3. Click **Transcribe**. Captions start appearing every couple of seconds.
 4. Click **Stop/Save**.
 
-### 4. See the output
+### 5. See the output
 
 Stopping writes five files into the directory you launched from, using your filename (or
 a timestamp if you left it blank):
@@ -96,7 +99,7 @@ find `style.css`.
 
 ---
 
-## Using it well
+## Usage tips
 
 **Always on top.** Right-click the title bar and choose *Always on top* to keep captions
 visible over other windows.
@@ -189,7 +192,7 @@ editing audio, use [Audacity](https://sourceforge.net/projects/audacity/).
 
 | Symptom | Cause |
 |---|---|
-| *"No Gradio server at localhost:7860..."* | whisper-server isn't running, or is on a port the client doesn't try |
+| *"No Gradio server at localhost:7860..."* | whisper-server isn't running, or is on a port the client doesn't try (llama-server on `9931` is the last fallback) |
 | Captions are stuck on *"Loading language model..."* | whisper-jax is still compiling; wait, or use the server path |
 | Crash about `style.css` before the window opens | launched from a different directory than the project root |
 | Nothing transcribed, only `[BLANK_AUDIO]` dropped | no audio is reaching the selected device; check your mixer |
