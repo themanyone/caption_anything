@@ -94,8 +94,8 @@ a timestamp if you left it blank):
 | `.tsv` | start/end in milliseconds plus text |
 | `.vtt` | WebVTT subtitles |
 
-Launch from the project directory so the output lands where you expect, and so the app can
-find `style.css`.
+Launch from the project directory so the output lands where you expect. The app itself finds
+`style.css` no matter where it is launched from.
 
 ---
 
@@ -194,7 +194,6 @@ editing audio, use [Audacity](https://sourceforge.net/projects/audacity/).
 |---|---|
 | *"No Gradio server at localhost:7860..."* | whisper-server isn't running, or is on a port the client doesn't try (llama-server on `9931` is the last fallback) |
 | Captions are stuck on *"Loading language model..."* | whisper-jax is still compiling; wait, or use the server path |
-| Crash about `style.css` before the window opens | launched from a different directory than the project root |
 | Nothing transcribed, only `[BLANK_AUDIO]` dropped | no audio is reaching the selected device; check your mixer |
 | Out of GPU memory | smaller `checkpoint`, or `XLA_PYTHON_CLIENT_PREALLOCATE=false` |
 

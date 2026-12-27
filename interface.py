@@ -109,9 +109,11 @@ class MainWindow(Gtk.ApplicationWindow):
         vbox.append(entry)
         self.captions_box = entry
 
-        # Adding your custom CSS stylesheet
+        # Adding your custom CSS stylesheet, resolved next to this file so the
+        # app works no matter which directory it was launched from
         css_provider = Gtk.CssProvider()
-        css_provider.load_from_path('style.css')
+        css_provider.load_from_path(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'style.css'))
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(),
             css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         #self.captions_box.set_css_classes(['warning'])
